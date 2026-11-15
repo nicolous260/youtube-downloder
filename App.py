@@ -107,7 +107,18 @@ def _startup_cleanup() -> None:
 
 _startup_cleanup()
 
-_FFMPEG_AVAILABLE: bool = shutil.which("ffmpeg") is not None
+def _tool_works(name: str) -> bool:
+    """True only if the binary exists AND actually runs (a broken Termux
+    ffmpeg with missing shared libs is on PATH but fails, as yt-dlp reports)."""
+    if shutil.which(name) is None:
+        return False
+    try:
+        return subprocess.run([name, "-version"], capture_output=True, timeout=15).returncode == 0
+    except Exception:
+        return False
+
+
+_FFMPEG_AVAILABLE: bool = _tool_works("ffmpeg") and _tool_works("ffprobe")
 if _FFMPEG_AVAILABLE:
     print("[STARTUP] ffmpeg found — HD video+audio merging enabled.")
 else:
@@ -655,7 +666,7 @@ def download_media():
                     json.dumps({"status": "downloading", "percent": overall, "speed": speed_str, "eta": eta}) + "\n"
                 )
 
-        has_ffmpeg = shutil.which("ffmpeg") is not None
+        has_ffmpeg = _FFMPEG_AVAILABLE
         ydl_opts: dict = {
             **_ydl_base_opts(),
             "outtmpl": os.path.join(task_dir, "%(title)s.%(ext)s"),
